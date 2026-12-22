@@ -1,0 +1,14 @@
+# Joins the network navi's compose file creates, so start navi first.
+services:
+  telegram-service:
+    build: .
+    image: telegram-service:latest
+    container_name: telegram-service
+    restart: unless-stopped
+    env_file: .env
+    networks:
+      - navi
+
+networks:
+  navi:
+    external: true
