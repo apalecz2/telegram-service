@@ -88,6 +88,20 @@ func (n *navi) deviceZone(ctx context.Context) (*time.Location, error) {
 	return time.LoadLocation(out.Timezone)
 }
 
+// tapReply is what to show after a tap on one of navi's own buttons. An empty body
+// leaves the message alone; otherwise body and buttons replace what it shows.
+type tapReply struct {
+	Toast   string     `json:"toast"`
+	Body    string     `json:"body"`
+	Buttons [][]button `json:"buttons"`
+}
+
+func (n *navi) tap(ctx context.Context, data string) (tapReply, error) {
+	var out tapReply
+	err := n.do(ctx, http.MethodPost, n.baseURL+"/internal/buttons", map[string]string{"data": data}, &out)
+	return out, err
+}
+
 func (n *navi) forward(ctx context.Context, msg incomingMessage) error {
 	return n.do(ctx, http.MethodPost, n.messageURL, msg, nil)
 }

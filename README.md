@@ -44,6 +44,10 @@ Only `/webhook/telegram` needs to be reachable from the internet.
 Only `body` is required. Buttons appear only when both `subject_id` (an occurrence
 id) and `actions` are set. Priority 1 and 2 deliver silently.
 
+`buttons` replaces `actions` with rows of buttons whose meaning only navi knows:
+`"buttons": [[{"label": "Read", "data": "w1:t:..."}]]`. `data` is at most 64 bytes and
+must not start with `n1:`, which marks this service's own buttons.
+
 Returns `200 {"external_id": "<message id>"}`, or `{"error", "message"}` with `400`,
 `401`, or `502` when Telegram failed. Each call makes one attempt; the caller retries.
 
@@ -51,6 +55,10 @@ Returns `200 {"external_id": "<message id>"}`, or `{"error", "message"}` with `4
 
 **Button taps** use routes navi already has: `POST /api/occurrences/{id}/resolve`,
 `POST /api/occurrences/{id}/snooze`, and `GET /api/today` for the device timezone.
+
+**Taps on `buttons`** are POSTed to navi's `/internal/buttons` as `{"data": "..."}`, with
+the same bearer token. navi answers `{"toast", "body", "buttons"}`: the toast is shown,
+and a non-empty body replaces the message and its buttons.
 
 **Chat messages** are POSTed to `MESSAGE_URL` (navi's `/internal/messages`) with the same bearer token:
 
@@ -70,8 +78,7 @@ Telegram redeliver the update.
 
 ## Switching navi over
 
-navi's `telegram-service` branch replaces its built-in adapter with this service.
-Deploy both together:
+navi sends through this service instead of an adapter of its own. Deploy both together:
 
 1. Move `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` and `ALLOWED_SENDER_ID` from
    navi's `.env` to this one. Generate `API_TOKEN` and set the same value as

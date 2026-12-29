@@ -10,6 +10,8 @@ import (
 // The longest payload is 45 bytes against Telegram's limit of 64.
 const codecVersion = "n1"
 
+const maxCallbackData = 64 // bytes, Telegram's limit
+
 const (
 	actionComplete = "complete"
 	actionSnooze   = "snooze"
@@ -81,8 +83,20 @@ type inlineButton struct {
 	CallbackData string `json:"callback_data"`
 }
 
-// keyboardFor returns nil when the message has no subject to act on or no actions.
+// keyboardFor returns nil when the message has no buttons, and no subject to act on
+// or no actions.
 func keyboardFor(msg outbound) *inlineKeyboard {
+	if len(msg.Buttons) > 0 {
+		kb := &inlineKeyboard{}
+		for _, row := range msg.Buttons {
+			var out []inlineButton
+			for _, b := range row {
+				out = append(out, inlineButton{Text: b.Label, CallbackData: b.Data})
+			}
+			kb.InlineKeyboard = append(kb.InlineKeyboard, out)
+		}
+		return kb
+	}
 	if msg.SubjectID == "" || len(msg.Actions) == 0 {
 		return nil
 	}

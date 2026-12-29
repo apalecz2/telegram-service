@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -25,6 +26,10 @@ func (s *server) handleCallback(ctx context.Context, q *tgCallbackQuery) {
 	// Telegram has stopped waiting for the webhook response.
 	ctx = context.WithoutCancel(ctx)
 
+	if q.Data != "" && !strings.HasPrefix(q.Data, codecVersion+":") {
+		s.passTap(ctx, q)
+		return
+	}
 	cb, ok := decodeCallback(q.Data)
 	if !ok {
 		s.log.Warn("inbound dropped", "reason", "callback_decode")
@@ -51,6 +56,28 @@ func (s *server) handleCallback(ctx context.Context, q *tgCallbackQuery) {
 	s.answer(ctx, q, reply)
 	if reply.suffix != "" {
 		s.fold(ctx, q, reply.suffix)
+	}
+}
+
+// passTap hands a tap on one of navi's own buttons to navi and shows its answer.
+func (s *server) passTap(ctx context.Context, q *tgCallbackQuery) {
+	got, err := s.navi.tap(ctx, q.Data)
+	if err != nil {
+		s.log.Error("pass tap", "err", err)
+		s.answer(ctx, q, callbackReply{toast: "Something went wrong. Try again."})
+		return
+	}
+	s.answer(ctx, q, callbackReply{toast: got.Toast})
+	if got.Body == "" || q.Message == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
+	defer cancel()
+	msg := outbound{Body: got.Body, Buttons: got.Buttons}
+	if err := s.api.editMessageText(ctx, q.Message.MessageID, msg.Body, keyboardFor(msg)); err != nil {
+		// Mostly "message is not modified", after the same button twice. The toast
+		// has already said what happened.
+		s.log.Warn("edit message after a tap", "err", err)
 	}
 }
 
@@ -139,7 +166,7 @@ func (s *server) fold(ctx context.Context, q *tgCallbackQuery, suffix string) {
 	text := suffix
 	if q.Message != nil {
 		text = q.Message.Text + suffix
-		err := s.api.editMessageText(ctx, q.Message.MessageID, text)
+		err := s.api.editMessageText(ctx, q.Message.MessageID, text, nil)
 		if err == nil {
 			return
 		}
