@@ -51,15 +51,23 @@ navi_inbound_messages_dropped_total{reason="callback_decode"} %d
 
 // outbound is the body of POST /messages.
 type outbound struct {
-	Body      string   `json:"body"`
-	Actions   []action `json:"actions"`
-	SubjectID string   `json:"subject_id"` // the occurrence the actions act on
-	Priority  int      `json:"priority"`   // 1 and 2 deliver silently; 0 is unspecified
+	Body      string     `json:"body"`
+	Actions   []action   `json:"actions"`
+	Buttons   [][]button `json:"buttons"`    // rows; they replace actions
+	SubjectID string     `json:"subject_id"` // the occurrence the actions act on
+	Priority  int        `json:"priority"`   // 1 and 2 deliver silently; 0 is unspecified
 }
 
 type action struct {
 	ID    string `json:"id"` // complete, snooze or skip
 	Label string `json:"label"`
+}
+
+// button carries data only navi understands. A tap sends it back to navi, which
+// answers with what to show.
+type button struct {
+	Label string `json:"label"`
+	Data  string `json:"data"`
 }
 
 // invalid names what is wrong with a message, or returns "". A bad id or action
@@ -80,6 +88,16 @@ func (o outbound) invalid() string {
 		}
 		if a.Label == "" {
 			return "action label must not be empty"
+		}
+	}
+	for _, row := range o.Buttons {
+		for _, b := range row {
+			if b.Label == "" {
+				return "button label must not be empty"
+			}
+			if b.Data == "" || len(b.Data) > maxCallbackData || strings.HasPrefix(b.Data, codecVersion+":") {
+				return "button data must be 1 to 64 bytes and not start with " + codecVersion + ":"
+			}
 		}
 	}
 	return ""

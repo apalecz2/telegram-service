@@ -43,12 +43,13 @@ type sendMessageRequest struct {
 	ReplyMarkup         *inlineKeyboard `json:"reply_markup,omitempty"`
 }
 
-// editMessageTextRequest has no reply_markup, which makes Telegram drop the
-// keyboard: a resolved reminder has nothing left to tap.
+// editMessageTextRequest without a reply_markup makes Telegram drop the keyboard: a
+// resolved reminder has nothing left to tap.
 type editMessageTextRequest struct {
-	ChatID    string `json:"chat_id"`
-	MessageID int    `json:"message_id"`
-	Text      string `json:"text"`
+	ChatID      string          `json:"chat_id"`
+	MessageID   int             `json:"message_id"`
+	Text        string          `json:"text"`
+	ReplyMarkup *inlineKeyboard `json:"reply_markup,omitempty"`
 }
 
 type editMessageReplyMarkupRequest struct {
@@ -144,11 +145,12 @@ func (t *telegram) answerCallbackQuery(ctx context.Context, callbackID, text str
 	}, nil)
 }
 
-func (t *telegram) editMessageText(ctx context.Context, messageID int, text string) error {
+func (t *telegram) editMessageText(ctx context.Context, messageID int, text string, kb *inlineKeyboard) error {
 	return t.call(ctx, "editMessageText", editMessageTextRequest{
-		ChatID:    t.chatID,
-		MessageID: messageID,
-		Text:      truncateUTF16(text, maxBodyLength),
+		ChatID:      t.chatID,
+		MessageID:   messageID,
+		Text:        truncateUTF16(text, maxBodyLength),
+		ReplyMarkup: kb,
 	}, nil)
 }
 

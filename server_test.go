@@ -102,6 +102,9 @@ func TestSend(t *testing.T) {
 		"unknown field":  {"tok", `{"body":"x","extra":1}`, 400},
 		"bad priority":   {"tok", `{"body":"x","priority":6}`, 400},
 		"bad subject":    {"tok", `{"body":"x","subject_id":"../x"}`, 400},
+		"no data":        {"tok", `{"body":"x","buttons":[[{"label":"A"}]]}`, 400},
+		"long data":      {"tok", `{"body":"x","buttons":[[{"label":"A","data":"` + strings.Repeat("x", 65) + `"}]]}`, 400},
+		"our own prefix": {"tok", `{"body":"x","buttons":[[{"label":"A","data":"n1:complete:x"}]]}`, 400},
 		"unknown action": {"tok", `{"body":"x","actions":[{"id":"menu","label":"M"}]}`, 400},
 	} {
 		if got := send(tc.token, tc.body).Code; got != tc.want {
@@ -210,9 +213,35 @@ func TestTaps(t *testing.T) {
 	}
 }
 
+func TestNavisOwnButtons(t *testing.T) {
+	s, tg, nv := setup(t, map[string]string{"/internal/buttons": `200 {"toast":"Done","body":"Today","buttons":[[{"label":"Undo","data":"w1:u"}]]}`})
+	if rec := post(s, "/messages", "Authorization", "Bearer tok", `{"body":"Today","buttons":[[{"label":"Read","data":"w1:t"}]]}`); rec.Code != 200 {
+		t.Fatalf("send: %d %s", rec.Code, rec.Body)
+	}
+	tap(s, "w1:t")
+	if !slices.Equal(tg.paths(), []string{"sendMessage", "answerCallbackQuery", "editMessageText"}) {
+		t.Fatalf("telegram calls %v", tg.paths())
+	}
+	sent, _ := json.Marshal(tg.calls[0].body["reply_markup"])
+	edited, _ := json.Marshal(tg.calls[2].body["reply_markup"])
+	if !strings.Contains(string(sent), "w1:t") || !strings.Contains(string(edited), "w1:u") ||
+		tg.calls[1].body["text"] != "Done" || tg.calls[2].body["text"] != "Today" || nv.calls[0].body["data"] != "w1:t" {
+		t.Errorf("sent %s, edited %s, calls %v, navi %v", sent, edited, tg.calls, nv.calls)
+	}
+
+	nv.replies["/internal/buttons"] = `200 {"toast":"Still going"}`
+	tg.calls = nil
+	tap(s, "w1:s")
+	nv.replies["/internal/buttons"] = "500 "
+	tap(s, "w1:s")
+	if !slices.Equal(tg.paths(), []string{"answerCallbackQuery", "answerCallbackQuery"}) || tg.calls[1].body["text"] != "Something went wrong. Try again." {
+		t.Errorf("telegram calls %v", tg.calls)
+	}
+}
+
 func TestTapsThatNeverReachNavi(t *testing.T) {
 	for _, data := range []string{
-		"n2:complete:" + occID, "n1:complete", "n1:delete:" + occID, "n1:complete:nope",
+		"n1:complete", "n1:delete:" + occID, "n1:complete:nope",
 		"n1:complete:" + occID + ":1h", "n1:snooze:" + occID, "n1:menu:" + occID, "n1:back:" + occID,
 	} {
 		s, tg, nv := setup(t, nil)
@@ -227,7 +256,7 @@ func TestTapsThatNeverReachNavi(t *testing.T) {
 
 func TestMetricsCountDrops(t *testing.T) {
 	s, _, _ := setup(t, nil)
-	tap(s, "garbage")
+	tap(s, "n1:garbage")
 	hook(s, "hook", `{"update_id":1,"message":{"from":{"id":999},"text":"hi"}}`)
 	hook(s, "hook", `{"update_id":2,"message":{"from":{"id":999},"text":"hi"}}`)
 
